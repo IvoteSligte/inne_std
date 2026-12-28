@@ -1,0 +1,83 @@
+import main: Result
+
+// uint8_t* ptr, size_t len, size_t cap
+global ffi_string = c_type:_struct([c_type:uintptr_t, c_type:size_t, c_type:size_t])
+
+// void* ptr, ffi_string error
+func ffi_result(data: c_type) -> c_type {
+    return c_type:_struct([ffi_string, data])
+}
+
+global ffi_string_result = ffi_result(ffi_string)
+
+global dll = dll_open("{PROJECT_DIR}/inne_std")
+
+// TODO: drop handler for opaque File
+
+// ffi_string string, size_t index -> uint8_t
+global ffi_string_get_byte = dll_get_func(dll, "ffi_string_get_byte", [ffi_string, c_type:size_t], c_type:uint8_t)
+
+// -> ffi_string
+global ffi_string_new = dll_get_func(dll, "ffi_string_new", [<c_type>], ffi_string)
+
+// ffi_string string, uint32_t char -> ffi_string
+global ffi_string_push_char = dll_get_func(dll, "ffi_string_push_char", [ffi_string, c_type:uint32_t], ffi_string)
+
+// ffi_string string -> void
+global ffi_string_drop = dll_get_func(dll, "ffi_string_drop", [ffi_string], c_type:void)
+
+// ffi_string path -> ffi_result<ffi_string>
+global file_read_to_string = dll_get_func(dll, "file_read_to_string", [ffi_string], ffi_string_result)
+
+// ffi_string path, ffi_string text -> ffi_result<void>
+global file_write_entire_content = dll_get_func(dll, "file_write_entire_content", [ffi_string, ffi_string], ffi_result(c_type:void))
+
+// ffi_string path -> ffi_result<opaque File>
+global file_open = dll_get_func(dll, "file_open", [ffi_string], ffi_result(c_type:uintptr_t))
+
+// opaque File -> void
+global file_close = dll_get_func(dll, "file_close", [c_type:uintptr_t], c_type:void)
+
+func from_ffi_string(ffi_string: c_value) -> string {
+    var len = from_c_size_t(c_get_field(ffi_string, 1))
+    var string = "" // string builder
+    var char = 0 // character builder
+    for i in 0 to len {
+        var index = to_c_size_t(i)
+        var byte = from_c_uint8_t(dll_call(ffi_string_get_byte, [ffi_string, index]))
+        // TODO: bitwise operations
+        if byte > 127 { // last bit set
+            char = char * 256 + byte // char = char<<8 | byte
+        }
+        if byte <= 127 or i + 1 == len {
+            push(string, to_char(char))
+            char = byte
+        }
+    }
+    return string
+}
+
+func to_ffi_string(string: string) -> c_value {
+    var ffi_string = dll_call(ffi_string_new, [<c_value>])
+    for char in string {
+        ffi_string = dll_call(ffi_string_push_char, [ffi_string, to_c_uint32_t(char)])
+    }
+    return ffi_string
+}
+
+func from_ffi_result(ffi_result: c_value) -> Result<c_value, string> {
+    var err_string = c_get_field(ffi_result, 0)
+    var err_ptr = c_get_field(err_string, 0)
+    if err_ptr != to_c_uintptr_t(0) {
+        return Result:Err(from_ffi_string(err_string))
+    }
+    var ok = c_get_field(ffi_result, 1)
+    return Result:Ok(ok)
+}
+
+func from_ffi_string_result(ffi_result: c_value) -> Result<string, string> {
+    match from_ffi_result(ffi_result) {
+        Ok(c_value) { return Result:Ok(from_ffi_string(c_value)) }
+        Err(err) { return Result:Err(err) }
+    }
+}
