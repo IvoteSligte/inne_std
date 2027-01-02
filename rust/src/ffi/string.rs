@@ -1,6 +1,7 @@
 use super::HexPtr;
 
-#[derive(Default, Clone, Copy)]
+/// Assumed to be unique, so it should not be copied.
+#[derive(Default)]
 #[repr(C)]
 pub struct FfiString {
     /// May be null.
@@ -10,6 +11,7 @@ pub struct FfiString {
 }
 
 impl FfiString {
+    // SAFETY: `self.ptr` must point to an allocation of at least length `self.len`.
     pub unsafe fn to_str(&self) -> &str {
         unsafe {
             if self.ptr.is_null() {

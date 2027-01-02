@@ -1,0 +1,54 @@
+import ffi: dll, ffi_string, to_ffi_string, ffi_string_result, ffi_result, from_ffi_result, from_ffi_string_result, ffi_arc, ffi_arc_increment_count
+import main: Result
+
+global ffi_file = ffi_arc
+
+// ffi_string path -> ffi_result<ffi_string>
+global file_read_to_string = dll_get_func(dll, "file_read_to_string", [ffi_string], ffi_string_result)
+
+// ffi_string path, ffi_string text -> ffi_result<void>
+global file_write_entire_content = dll_get_func(dll, "file_write_entire_content", [ffi_string, ffi_string], ffi_result(c_type:void))
+
+// ffi_string path -> ffi_result<ffi_file>
+global file_open = dll_get_func(dll, "file_open", [ffi_string], ffi_result(c_type:uintptr_t))
+
+// ffi_file -> void
+global file_close = dll_get_func(dll, "file_close", [c_type:uintptr_t], c_type:void)
+
+@copy_func(copy_file)
+@on_drop(drop_file)
+type File {
+    inner: c_value
+}
+
+func copy_file(file: ref File) -> File {
+    dll_call(ffi_arc_increment_count, [file.inner])
+    return file
+}
+
+func drop_file(file: ref File) {
+    dll_call(file_close, [file.inner])
+}
+
+func read_to_string(path: string) -> Result<string, string> {
+    var ffi_path = to_ffi_string(path)
+    var ffi_result = dll_call(file_read_to_string, [ffi_path])
+    return from_ffi_string_result(ffi_result)
+}
+
+func write_entire_content(path: string, text: string) -> Result<nothing, string> {
+    var ffi_path = to_ffi_string(path)
+    var ffi_text = to_ffi_string(text)
+    match from_ffi_result(dll_call(file_write_entire_content, [ffi_path, ffi_text])) {
+        Ok(c_value) { return Result:Ok(NOTHING) }
+        Err(err) { return Result:Err(err) }
+    }
+}
+
+func open(path: string) -> Result<File, string> {
+    var ffi_path = to_ffi_string(path)
+    match from_ffi_result(dll_call(file_open, [ffi_path])) {
+        Ok(ffi_file) { return Result:Ok(File:{ inner: ffi_file }) }
+        Err(err) { return Result:Err(err) }
+    }
+}

@@ -1,40 +1,16 @@
-import ffi: to_ffi_string, from_ffi_result, from_ffi_string_result, file_read_to_string, file_write_entire_content, file_open, file_close
+import ffi: to_ffi_string, from_ffi_result, from_ffi_string_result
+import file: read_to_string, write_entire_content, open
 
 type Result<T, E> {
     Ok(T)
     Err(E)
 }
 
-type File {
-    inner: c_value
-}
-
-func file_read_to_string(path: string) -> Result<string, string> {
-    var ffi_path = to_ffi_string(path)
-    var ffi_result = dll_call(file_read_to_string, [ffi_path])
-    return from_ffi_string_result(ffi_result)
-}
-
-func file_write_entire_content(path: string, text: string) -> Result<nothing, string> {
-    var ffi_path = to_ffi_string(path)
-    var ffi_text = to_ffi_string(text)
-    match from_ffi_result(dll_call(file_write_entire_content, [ffi_path, ffi_text])) {
-        Ok(c_value) { return Result:Ok(NOTHING) }
-        Err(err) { return Result:Err(err) }
-    }
-}
-
-func file_open(path: string) -> Result<File, string> {
-    var ffi_path = to_ffi_string(path)
-    match from_ffi_result(dll_call(file_open, [ffi_path])) {
-        Ok(ffi_file) { return Result:Ok(File:{ inner: ffi_file }) }
-        Err(err) { return Result:Err(err) }
-    }
-}
-
-func file_close(file: File) {
-    dll_call(file_close, [file.inner])
-}
-
 print("The main.inne file:")
-print(file_read_to_string("main.inne"))
+print(read_to_string("main.inne"))
+
+match read_to_string("main.inne") {
+    Ok(text) { write_entire_content("main.inne.2", text) }
+    Err(err) { print(err) }
+}
+

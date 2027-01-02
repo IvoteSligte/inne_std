@@ -1,6 +1,8 @@
+pub mod arc;
 pub mod result;
 pub mod string;
 
+pub use arc::FfiArc;
 pub use result::FfiResult;
 pub use string::FfiString;
 

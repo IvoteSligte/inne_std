@@ -10,9 +10,9 @@ func ffi_result(data: c_type) -> c_type {
 
 global ffi_string_result = ffi_result(ffi_string)
 
-global dll = dll_open("{PROJECT_DIR}/inne_std")
+global ffi_arc = c_type:uintptr_t
 
-// TODO: drop handler for opaque File
+global dll = dll_open("{PROJECT_DIR}/inne_std")
 
 // ffi_string string, size_t index -> uint8_t
 global ffi_string_get_byte = dll_get_func(dll, "ffi_string_get_byte", [ffi_string, c_type:size_t], c_type:uint8_t)
@@ -26,28 +26,23 @@ global ffi_string_push_char = dll_get_func(dll, "ffi_string_push_char", [ffi_str
 // ffi_string string -> void
 global ffi_string_drop = dll_get_func(dll, "ffi_string_drop", [ffi_string], c_type:void)
 
-// ffi_string path -> ffi_result<ffi_string>
-global file_read_to_string = dll_get_func(dll, "file_read_to_string", [ffi_string], ffi_string_result)
-
-// ffi_string path, ffi_string text -> ffi_result<void>
-global file_write_entire_content = dll_get_func(dll, "file_write_entire_content", [ffi_string, ffi_string], ffi_result(c_type:void))
-
-// ffi_string path -> ffi_result<opaque File>
-global file_open = dll_get_func(dll, "file_open", [ffi_string], ffi_result(c_type:uintptr_t))
-
-// opaque File -> void
-global file_close = dll_get_func(dll, "file_close", [c_type:uintptr_t], c_type:void)
+// ffi_arc arc -> void
+global ffi_arc_increment_count = dll_get_func(dll, "ffi_arc_increment_count", [ffi_arc], c_type:void)
 
 func from_ffi_string(ffi_string: c_value) -> string {
     var len = from_c_size_t(c_get_field(ffi_string, 1))
-    var string = "" // string builder
-    var char = 0 // character builder
+    var string = ""
+    // string builder
+    var char = 0
+    // character builder
     for i in 0 to len {
         var index = to_c_size_t(i)
         var byte = from_c_uint8_t(dll_call(ffi_string_get_byte, [ffi_string, index]))
         // TODO: bitwise operations
-        if byte > 127 { // last bit set
-            char = char * 256 + byte // char = char<<8 | byte
+        if byte > 127 {
+            // last bit set
+            char = char * 256 + byte
+            // char = char<<8 | byte
         }
         if byte <= 127 or i + 1 == len {
             push(string, to_char(char))
@@ -65,19 +60,28 @@ func to_ffi_string(string: string) -> c_value {
     return ffi_string
 }
 
-func from_ffi_result(ffi_result: c_value) -> Result<c_value, string> {
-    var err_string = c_get_field(ffi_result, 0)
+func from_ffi_result(result: c_value) -> Result<c_value, string> {
+    var err_string = c_get_field(result, 0)
     var err_ptr = c_get_field(err_string, 0)
     if err_ptr != to_c_uintptr_t(0) {
         return Result:Err(from_ffi_string(err_string))
     }
-    var ok = c_get_field(ffi_result, 1)
+    var ok = c_get_field(result, 1)
     return Result:Ok(ok)
 }
 
-func from_ffi_string_result(ffi_result: c_value) -> Result<string, string> {
-    match from_ffi_result(ffi_result) {
-        Ok(c_value) { return Result:Ok(from_ffi_string(c_value)) }
-        Err(err) { return Result:Err(err) }
+func from_ffi_string_result(result: c_value) -> Result<string, string> {
+    match from_ffi_result(result) {
+        Ok(string) {
+            return Result:Ok(from_ffi_string(string))
+        }
+        Err(err) {
+            return Result:Err(err)
+        }
     }
+}
+
+func ffi_copy_arc(arc: c_value) -> c_value {
+    dll_call(ffi_arc_increment_count, [arc])
+    return arc
 }
